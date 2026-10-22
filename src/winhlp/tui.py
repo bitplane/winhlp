@@ -641,7 +641,7 @@ class TopicPopup(ModalScreen):
     def compose(self) -> ComposeResult:
         with Vertical(id="popup"):
             if self.title:
-                yield Label(str(self.title), classes="popup-title")
+                yield Label(str(self.title), classes="popup-title", markup=False)
             yield VerticalScroll(
                 TopicView(self.document, self.topic, interactive=True, action_namespace="screen", id="popup-topic")
             )
@@ -707,7 +707,7 @@ class DiagnosticPopup(ModalScreen):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="diagnostic"):
-            yield Static(self.message)
+            yield Static(self.message, markup=False)
             yield Label("Esc: close", id="popup-hint")
 
     def action_dismiss(self) -> None:
@@ -724,8 +724,8 @@ class InformationPopup(ModalScreen):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="popup"):
-            yield Label(self.popup_title, classes="popup-title")
-            yield VerticalScroll(Static(self.content))
+            yield Label(self.popup_title, classes="popup-title", markup=False)
+            yield VerticalScroll(Static(self.content, markup=False))
             yield Label("Esc: close", id="popup-hint")
 
     def action_dismiss(self) -> None:
@@ -748,7 +748,7 @@ class NoteEditorScreen(ModalScreen[Optional[tuple[str, str]]]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="note-editor"):
-            yield Label(f"Note: {self.topic_title}", classes="popup-title")
+            yield Label(f"Note: {self.topic_title}", classes="popup-title", markup=False)
             yield TextArea(self.note, id="note-text")
             with Horizontal(id="note-actions"):
                 yield Button("Save", id="note-save", variant="primary")
@@ -803,9 +803,9 @@ class TopicChoicePopup(ModalScreen):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="popup"):
-            yield Label(self.label, classes="popup-title")
+            yield Label(self.label, classes="popup-title", markup=False)
             yield TopicChoiceList(
-                *(ListItem(Label(topic.title or f"Topic {topic.topic_number}")) for topic in self.topics),
+                *(ListItem(Label(topic.title or f"Topic {topic.topic_number}", markup=False)) for topic in self.topics),
                 id="topic-choices",
             )
             yield Label("Enter: open · Esc: close", id="popup-hint")
@@ -852,7 +852,7 @@ class HelpTopicsScreen(ModalScreen[Optional[NavigationEntry]]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="help-topics"):
-            yield Label(f"Help Topics: {help_title(self.document.helpfile)}", classes="popup-title")
+            yield Label(f"Help Topics: {help_title(self.document.helpfile)}", classes="popup-title", markup=False)
             yield Tabs(
                 Tab("Contents", id="contents"),
                 Tab("Index", id="index"),
@@ -939,7 +939,7 @@ class HelpTopicsScreen(ModalScreen[Optional[NavigationEntry]]):
             icon = "▰" if entry.kind in ("book", "heading") or (entry.topic is None and entry.level == 0) else "◇"
         else:
             icon = " "
-        return ListItem(Label(f"{'  ' * entry.level}{icon} {entry.label}"))
+        return ListItem(Label(f"{'  ' * entry.level}{icon} {entry.label}", markup=False))
 
     async def _replace_entries(self) -> None:
         view = self.query_one("#help-entries", ListView)
@@ -1195,7 +1195,7 @@ class WinHlpApp(App):
 
     @staticmethod
     def _topic_items(entries) -> list[ListItem]:
-        return [ListItem(Label("  " * entry.level + entry.label)) for entry in entries]
+        return [ListItem(Label("  " * entry.level + entry.label, markup=False)) for entry in entries]
 
     def _show_current(self) -> None:
         topic = self.navigator.current

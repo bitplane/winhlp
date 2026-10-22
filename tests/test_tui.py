@@ -773,3 +773,26 @@ def test_external_links_survive_font_changes_and_table_rendering(command, in_tab
         assert target.kind == "external"
         assert target.original == "context_hash:1063|file:sibling.hlp"
         assert target.open_as_popup == (command == 0xEA)
+
+
+@pytest.mark.asyncio
+async def test_authored_titles_and_diagnostics_are_literal_text():
+    from textual.widgets import Label
+
+    title = "Title [/] [bold]literal[/bold]"
+    hlp = HelpFile(filepath=os.path.join(DATA, "SMARTTOP.HLP"))
+    hlp.system.title = title
+    hlp.get_topics()[0].title = title
+    app = WinHlpApp(hlp)
+    async with app.run_test(size=(100, 30)) as pilot:
+        await pilot.pause()
+        labels = app.screen.query(Label)
+        assert any(title in label.render().plain for label in labels)
+        await pilot.press("escape")
+        app.push_screen(TopicChoicePopup(title, (app.document.topics[0],)))
+        await pilot.pause()
+        assert any(label.render().plain == title for label in app.screen.query(Label))
+        await pilot.press("escape")
+        app.push_screen(DiagnosticPopup(title))
+        await pilot.pause()
+        assert app.screen.query_one("#diagnostic Static").render().plain == title
