@@ -426,3 +426,23 @@ def test_parsed_hotspots_resolve_like_span_targets(filename):
                 bare = mapping.model_copy(update={"target": mapping.target.partition(":")[2]})
                 assert document.resolve_hotspot(bare) == expected
     assert checked
+
+
+@pytest.mark.parametrize("include_map", [False, True])
+def test_keyword_index_set_supports_optional_map(include_map):
+    helpfile = HelpFile(filepath=os.path.join(DATA, "SMARTTOP.HLP"))
+    # Reuse real keyword records under the MediaView K-0 index names. The two
+    # families share the B-tree/data layout but use separate loading paths.
+    for suffix in ("WBTREE", "WDATA"):
+        helpfile.directory.files[f"|0K{suffix}"] = helpfile.directory.files[f"|K{suffix}"]
+    if include_map:
+        helpfile.directory.files["|0KWMAP"] = helpfile.directory.files["|KWMAP"]
+    helpfile.system.keyword_indices = ["0"]
+    helpfile.keyword_index_files = helpfile._parse_keyword_index_files()
+    keywords = helpfile.get_all_keyword_indices("0")
+    assert keywords == helpfile.get_all_keywords("K")
+    assert helpfile.search_keyword_indices("0", keywords[0]) == helpfile.search_keywords("K", keywords[0])
+    stats = helpfile.get_keyword_index_statistics()["character_stats"]["0"]
+    assert bool(stats["map_entries"]) == include_map
+    entries = helpfile.get_document().index_entries()
+    assert any(entry.source == "index" and entry.keyword_type == "0" and entry.topics for entry in entries)
