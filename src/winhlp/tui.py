@@ -1249,7 +1249,7 @@ class WinHlpApp(App):
         try:
             self.user_state.save()
             return True
-        except OSError as error:
+        except (OSError, ValueError) as error:
             self.push_screen(DiagnosticPopup(f"Could not save {self.user_state.path.name}: {error}"))
             return False
 

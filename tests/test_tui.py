@@ -796,3 +796,19 @@ async def test_authored_titles_and_diagnostics_are_literal_text():
         app.push_screen(DiagnosticPopup(title))
         await pilot.pause()
         assert app.screen.query_one("#diagnostic Static").render().plain == title
+
+
+@pytest.mark.asyncio
+async def test_oversized_note_save_shows_diagnostic_and_preserves_sidecar(tmp_path):
+    hlp = HelpFile(filepath=os.path.join(DATA, "SMARTTOP.HLP"))
+    hlp.filepath = str(tmp_path / "manual.hlp")
+    app = WinHlpApp(hlp, show_help_topics_on_start=False)
+    app.user_state.set_note(app.navigator.current.topic_offset, "saved note")
+    app.user_state.save()
+    original = app.user_state.path.read_bytes()
+    async with app.run_test() as pilot:
+        app._note_edited(("save", "é" * 500_000))
+        await pilot.pause()
+        assert isinstance(app.screen, DiagnosticPopup)
+        assert "exceeds 1 MB" in app.screen.message
+        assert app.user_state.path.read_bytes() == original

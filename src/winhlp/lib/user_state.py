@@ -8,6 +8,8 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+MAX_STATE_BYTES = 1_000_000
+
 
 @dataclass(frozen=True)
 class Bookmark:
@@ -32,7 +34,7 @@ class UserState:
         if not path.is_file():
             return state
         try:
-            if path.stat().st_size > 1_000_000:
+            if path.stat().st_size > MAX_STATE_BYTES:
                 raise ValueError("sidecar exceeds 1 MB")
             payload = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(payload, dict):
@@ -84,6 +86,8 @@ class UserState:
             self.notes.pop(topic_offset, None)
 
     def save(self) -> None:
+        if self.diagnostic:
+            raise ValueError(f"Refusing to overwrite unreadable sidecar: {self.diagnostic}")
         payload = {
             "version": 1,
             "bookmarks": [
@@ -96,12 +100,14 @@ class UserState:
             ],
             "notes": {str(offset): text for offset, text in sorted(self.notes.items())},
         }
+        encoded = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        if len(encoded) > MAX_STATE_BYTES:
+            raise ValueError("sidecar exceeds 1 MB; existing notes and bookmarks were not overwritten")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temporary = tempfile.mkstemp(prefix=f".{self.path.name}.", dir=self.path.parent)
         try:
-            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                json.dump(payload, stream, ensure_ascii=False, indent=2)
-                stream.write("\n")
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(encoded)
             os.replace(temporary, self.path)
         except Exception:
             try:

@@ -83,3 +83,33 @@ def test_invalid_later_entry_discards_all_user_state(tmp_path, payload):
     assert state.diagnostic
     assert state.bookmarks == {}
     assert state.notes == {}
+
+
+@pytest.mark.parametrize("note", ["x" * 1_000_000, "é" * 500_000])
+def test_oversized_save_preserves_existing_notes_and_bookmarks(tmp_path, note):
+    help_path = tmp_path / "manual.hlp"
+    state = UserState.for_help_file(help_path)
+    state.set_note(7, "keep me")
+    state.toggle_bookmark(SimpleNamespace(topic_offset=7, title="Topic", context_names=[]))
+    state.save()
+    original = state.path.read_bytes()
+    state.set_note(8, note)
+    with pytest.raises(ValueError, match="exceeds 1 MB"):
+        state.save()
+    assert state.path.read_bytes() == original
+    loaded = UserState.for_help_file(help_path)
+    assert loaded.notes == {7: "keep me"}
+    assert 7 in loaded.bookmarks
+    assert list(tmp_path.iterdir()) == [state.path]
+
+
+@pytest.mark.parametrize("data", [b"invalid json", b" " * 1_000_001])
+def test_rejected_sidecar_cannot_be_overwritten_by_new_state(tmp_path, data):
+    help_path = tmp_path / "manual.hlp"
+    path = tmp_path / "manual.hlp.user.json"
+    path.write_bytes(data)
+    state = UserState.for_help_file(help_path)
+    state.set_note(7, "new note")
+    with pytest.raises(ValueError, match="Refusing to overwrite"):
+        state.save()
+    assert path.read_bytes() == data
