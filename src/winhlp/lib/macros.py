@@ -53,7 +53,7 @@ def _parse_arguments(source: str) -> tuple[str, ...] | None:
             else:
                 current.append(character)
         elif character in ('"', "'", "`"):
-            quote = character
+            quote = "'" if character == "`" else character
         elif character == ",":
             arguments.append("".join(current).strip())
             current = []

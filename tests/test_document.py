@@ -248,7 +248,7 @@ def test_navigation_macro_preserves_windows_path_separators():
 )
 def test_numeric_navigation_macros_preserve_external_destination(name, kind, field):
     document = HelpFile(filepath=os.path.join(DATA, "SMARTTOP.HLP")).get_document()
-    target = document.resolve_target(f"macro:{name}(`other.hlp`, 0x427)")
+    target = document.resolve_target(f"macro:{name}(`other.hlp', 0x427)")
     assert target.kind == kind
     assert field in target.original
     assert "file:other.hlp" in target.original
@@ -275,7 +275,7 @@ def test_local_popup_hash_resolves_popup(name):
 def test_keyword_navigation_aliases_accept_backtick_strings(name):
     document = HelpFile(filepath=os.path.join(DATA, "SMARTTOP.HLP")).get_document()
     entry = next(entry for entry in document.index_entries() if entry.topics)
-    target = document.resolve_target(f"macro:{name}(`{entry.target}`)")
+    target = document.resolve_target(f"macro:{name}(`{entry.target}')")
     assert target.navigable
 
 
@@ -284,6 +284,16 @@ def test_malformed_navigation_macros_fail_safely(macro):
     document = HelpFile(filepath=os.path.join(DATA, "SMARTTOP.HLP")).get_document()
     target = document.resolve_target(f"macro:{macro}")
     assert not target.navigable
+
+
+def test_navigation_macro_backtick_quotes_preserve_arguments():
+    from winhlp.lib.macros import parse_navigation_macro
+
+    macro = parse_navigation_macro(r"JI(`C:\HELP\OTHER.HLP', `User\'s topic, (details)')")
+    assert macro.arguments == (r"C:\HELP\OTHER.HLP", "User's topic, (details)")
+    assert parse_navigation_macro("JI(`', `CTX')").arguments == ("", "CTX")
+    assert parse_navigation_macro("AL(`one;two', 0, `', `')").arguments == ("one;two", "0", "", "")
+    assert parse_navigation_macro("JI(`unterminated)") is None
 
 
 def test_layout_uses_record_offsets_for_fixed_boundary():
