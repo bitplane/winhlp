@@ -395,3 +395,16 @@ def test_associative_keywords_load_without_optional_map(filename):
     assert stats["map_entries"] == 0
     target = helpfile.get_document().resolve_target(f'macro:AL("{keywords[0]}")')
     assert target.navigable
+
+
+def test_empty_cnt_directives_do_not_prevent_document_or_html_loading(tmp_path):
+    from winhlp.lib.html import export_html
+
+    helpfile = HelpFile(filepath=os.path.join(DATA, "SMARTTOP.HLP"))
+    helpfile.filepath = str(tmp_path / "manual.hlp")
+    helpfile.system.cnt_filename = "manual.cnt"
+    (tmp_path / "manual.cnt").write_text(":\n:  \t\n1 Introduction=HO\n")
+    document = helpfile.get_document()
+    assert len(document.cnt.diagnostics) == 2
+    assert document.contents_entries()[0].topic is document.topic_by_context_name("HO")
+    assert "How to use SmartTop" in export_html(helpfile)

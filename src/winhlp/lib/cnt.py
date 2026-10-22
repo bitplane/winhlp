@@ -56,6 +56,9 @@ def _load_cnt(path: Path, encoding: str, stack: tuple[Path, ...]) -> CntDocument
             continue
         if line.startswith(":"):
             parts = line[1:].split(maxsplit=1)
+            if not parts:
+                diagnostics.append(f"line {number}: empty CNT directive")
+                continue
             command = parts[0]
             value = parts[1] if len(parts) > 1 else ""
             command = command.casefold()
