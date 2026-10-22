@@ -1570,7 +1570,7 @@ class TopicFile(InternalFile):
                 flush_span()
                 if p1 + 3 <= n1:
                     macro_length = struct.unpack_from("<h", linkdata1, p1 + 1)[0]
-                    macro = self._decode_text(linkdata1[p1 + 3 : p1 + 3 + max(0, macro_length)])
+                    macro = self._decode_text(linkdata1[p1 + 3 : p1 + 3 + max(0, macro_length)]).rstrip("\x00")
                     fmt["hyperlink"] = True
                     fmt["hyperlink_target"] = f"macro:{macro}"
                     hotspot_active = True

@@ -87,7 +87,21 @@ def test_zero_width_macro_button_is_retained_as_embedded_object():
     ]
     assert len(objects) == 1
     assert objects[0].text == ""
-    assert objects[0].hyperlink_target == "macro:EF(`Desk.cpl',`Display,0')\x00"
+    assert objects[0].hyperlink_target == "macro:EF(`Desk.cpl',`Display,0')"
+
+
+def test_parsed_navigation_macro_resolves_without_binary_terminator():
+    hlp = HelpFile(filepath=os.path.join(DATA, "win95", "MSNINT.HLP"))
+    target = next(
+        span.hyperlink_target
+        for topic in hlp.get_topics()
+        for span in topic.text_spans
+        if (span.hyperlink_target or "").startswith('macro:AL("A_HowFindOnInternet;')
+    )
+    assert "\x00" not in target
+    resolved = hlp.get_document().resolve_target(target)
+    assert resolved.kind == "choice"
+    assert len(resolved.topics) == 5
 
 
 # Character formatting is resolved from the |FONT descriptor referenced by each
