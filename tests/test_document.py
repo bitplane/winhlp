@@ -408,3 +408,21 @@ def test_empty_cnt_directives_do_not_prevent_document_or_html_loading(tmp_path):
     assert len(document.cnt.diagnostics) == 2
     assert document.contents_entries()[0].topic is document.topic_by_context_name("HO")
     assert "How to use SmartTop" in export_html(helpfile)
+
+
+@pytest.mark.parametrize("filename", ["FXSEARCH.HLP", "SMARTTOP.HLP", "win95/MSNINT.HLP"])
+def test_parsed_hotspots_resolve_like_span_targets(filename):
+    document = HelpFile(filepath=os.path.join(DATA, filename)).get_document()
+    checked = 0
+    for topic in document.topics:
+        for mapping in topic.hotspot_mappings:
+            if mapping.target.startswith(("topic:", "popup:", "macro:")):
+                expected = document.resolve_target(mapping.target)
+                resolved = document.resolve_hotspot(mapping)
+                assert resolved == expected
+                if expected.navigable:
+                    checked += 1
+                # Older callers may still supply a bare reference.
+                bare = mapping.model_copy(update={"target": mapping.target.partition(":")[2]})
+                assert document.resolve_hotspot(bare) == expected
+    assert checked

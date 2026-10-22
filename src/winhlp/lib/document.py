@@ -400,6 +400,8 @@ class HelpDocument:
         return self.topic_by_number(topic.browse_next_topic) if topic.browse_next_topic is not None else None
 
     def resolve_hotspot(self, hotspot: HotspotMapping) -> ResolvedTarget:
+        if hotspot.target.startswith(("topic:", "popup:", "macro:")):
+            return self.resolve_target(hotspot.target)
         if hotspot.hotspot_type == "macro":
             return self.resolve_target(f"macro:{hotspot.target}")
         if hotspot.hotspot_type in ("external", "external_jump", "external_popup"):
