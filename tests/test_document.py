@@ -371,3 +371,17 @@ def test_external_context_hash_fields_resolve_signed_and_unknown_values():
     assert document.topic_for_link_fields({"context_hash": "-1"}) is topic
     assert document.topic_for_link_fields({"context_hash": "0xFFFFFFFF"}) is topic
     assert document.topic_for_link_fields({"context_hash": "42"}) is None
+
+
+@pytest.mark.parametrize("filename", ["MSNINT.HLP", "WINDOWS.HLP"])
+def test_associative_keywords_load_without_optional_map(filename):
+    helpfile = HelpFile(filepath=os.path.join(DATA, "win95", filename))
+    assert "|AWMAP" not in helpfile.directory.files
+    keywords = helpfile.get_all_keywords("A")
+    assert keywords
+    assert helpfile.search_keywords("A", keywords[0])
+    stats = helpfile.get_keyword_search_statistics()["character_stats"]["A"]
+    assert stats["keywords"] == len(keywords)
+    assert stats["map_entries"] == 0
+    target = helpfile.get_document().resolve_target(f'macro:AL("{keywords[0]}")')
+    assert target.navigable

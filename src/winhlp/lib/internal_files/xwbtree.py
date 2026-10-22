@@ -343,7 +343,7 @@ class XWBTreeFile(InternalFile):
             "total_keywords": len(self.entries),
             "unique_keywords": len(self.keyword_map),
             "total_references": total_references,
-            "btree_pages": len(self.btree.get_all_pages()) if self.btree else 0,
+            "btree_pages": len(self.btree.pages) if self.btree else 0,
             "has_btree": True,
             "is_gid_format": self.is_gid_format,
             "average_keyword_length": avg_keyword_length,

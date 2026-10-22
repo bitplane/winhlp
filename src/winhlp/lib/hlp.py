@@ -753,12 +753,8 @@ class HelpFile(BaseModel):
         data_name = f"|{char}WDATA"
         map_name = f"|{char}WMAP"
 
-        # Check if all three files exist
-        if (
-            btree_name not in self.directory.files
-            or data_name not in self.directory.files
-            or map_name not in self.directory.files
-        ):
+        # WMAP only accelerates keyword scrolling; the index works without it.
+        if btree_name not in self.directory.files or data_name not in self.directory.files:
             return {}
 
         try:
@@ -782,14 +778,13 @@ class HelpFile(BaseModel):
             data_data = self.data[data_offset : data_offset + 9 + used_space]
             data_file = XWDataFile(filename=data_name, raw_data=data_data)
 
-            # Parse |xWMAP file
-            map_offset = self.directory.files[map_name]
-            file_header_data = self.data[map_offset : map_offset + 9]
-            if len(file_header_data) < 9:
-                return {}
-            reserved_space, used_space, file_flags = struct.unpack("<llB", file_header_data)
-
-            map_data = self.data[map_offset : map_offset + 9 + used_space]
+            map_data = b""
+            if map_name in self.directory.files:
+                map_offset = self.directory.files[map_name]
+                if 0 <= map_offset <= len(self.data) - 9:
+                    _, used_space, _ = struct.unpack_from("<llB", self.data, map_offset)
+                    if used_space >= 0:
+                        map_data = self.data[map_offset : map_offset + 9 + used_space]
             map_file = XWMapFile(filename=map_name, raw_data=map_data)
 
             return {char: {"btree": btree_file, "data": data_file, "map": map_file}}
@@ -945,12 +940,8 @@ class HelpFile(BaseModel):
         data_name = f"|{char}KWDATA"
         map_name = f"|{char}KWMAP"
 
-        # Check if all three files exist
-        if (
-            btree_name not in self.directory.files
-            or data_name not in self.directory.files
-            or map_name not in self.directory.files
-        ):
+        # WMAP only accelerates keyword scrolling; the index works without it.
+        if btree_name not in self.directory.files or data_name not in self.directory.files:
             return {}
 
         try:
@@ -974,14 +965,13 @@ class HelpFile(BaseModel):
             data_data = self.data[data_offset : data_offset + 9 + used_space]
             data_file = XWDataFile(filename=data_name, raw_data=data_data)
 
-            # Parse |xKWMAP file
-            map_offset = self.directory.files[map_name]
-            file_header_data = self.data[map_offset : map_offset + 9]
-            if len(file_header_data) < 9:
-                return {}
-            reserved_space, used_space, file_flags = struct.unpack("<llB", file_header_data)
-
-            map_data = self.data[map_offset : map_offset + 9 + used_space]
+            map_data = b""
+            if map_name in self.directory.files:
+                map_offset = self.directory.files[map_name]
+                if 0 <= map_offset <= len(self.data) - 9:
+                    _, used_space, _ = struct.unpack_from("<llB", self.data, map_offset)
+                    if used_space >= 0:
+                        map_data = self.data[map_offset : map_offset + 9 + used_space]
             map_file = XWMapFile(filename=map_name, raw_data=map_data)
 
             return {char: {"btree": btree_file, "data": data_file, "map": map_file}}
