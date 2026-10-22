@@ -257,9 +257,8 @@ def decompress(method: int, data: bytes, phrases: List[str] = None) -> bytes:
         return lz77_decompress(data)
     elif method == 3:
         # Combined runlen + LZ77
-        # First apply runlen, then LZ77
-        temp = runlen_decompress(data)
-        return lz77_decompress(temp)
+        # helpdeco sends the LZ77 output through DeRun.
+        return runlen_decompress(lz77_decompress(data))
     else:
         raise ValueError("Unknown compression type")
         # Unknown method, return as-is
