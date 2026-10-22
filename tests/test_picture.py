@@ -82,3 +82,16 @@ def test_picture_decompression_limits_output(monkeypatch):
         lz77_decompress(b"\x02A\x00\xf0", max_output=8)
     with pytest.raises(ValueError, match="size limit"):
         lz77_decompress(b"\x00AB", max_output=1)
+
+
+def test_container_limits_combined_picture_sizes_even_for_repeated_offsets(monkeypatch):
+    from winhlp.lib import picture
+
+    body = _lp_ddb(10, 1, [b"\xff\xc0"])[8:]
+    raw = struct.pack("<HHIII", 0x506C, 3, 16, 16, 16) + body
+    one_size = len(decode_pictures(raw)[0].data)
+    monkeypatch.setattr(picture, "MAX_CONTAINER_BYTES", 2 * one_size)
+    pictures = decode_pictures(raw)
+    assert len(pictures) == 2
+    assert pictures[0] is pictures[1]
+    assert sum(len(item.data) for item in pictures) <= picture.MAX_CONTAINER_BYTES

@@ -18,6 +18,7 @@ LP_MAGIC = (0x506C, 0x706C)  # "lP" (SHG) / "lp" (MRB)
 MAX_PICTURE_BYTES = 16 * 1024 * 1024
 MAX_PICTURE_PIXELS = 4 * 1024 * 1024
 MAX_MISSING_PIXEL_BYTES = 4096
+MAX_CONTAINER_BYTES = 64 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -233,15 +234,22 @@ def decode_pictures(raw: bytes) -> list[DecodedPicture]:
     if num < 1 or 4 + num * 4 > len(raw):
         return []
     pictures = []
+    decoded_bytes = 0
+    by_offset = {}
     for index in range(num):
         off = struct.unpack_from("<L", raw, 4 + index * 4)[0]
         if not (0 < off < len(raw)):
             continue
-        try:
-            picture = _decode_one(raw, off)
-        except (struct.error, IndexError, ValueError):
-            picture = None
+        if off not in by_offset:
+            try:
+                by_offset[off] = _decode_one(raw, off)
+            except (struct.error, IndexError, ValueError):
+                by_offset[off] = None
+        picture = by_offset[off]
         if picture is not None:
+            decoded_bytes += len(picture.data)
+            if decoded_bytes > MAX_CONTAINER_BYTES:
+                break
             pictures.append(picture)
     return pictures
 
