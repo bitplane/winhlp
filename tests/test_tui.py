@@ -799,11 +799,15 @@ async def test_authored_titles_and_diagnostics_are_literal_text():
 
 
 @pytest.mark.asyncio
-async def test_oversized_note_save_shows_diagnostic_and_preserves_sidecar(tmp_path):
+@pytest.mark.parametrize("old_note", ["saved note", ""])
+async def test_oversized_note_save_shows_diagnostic_and_preserves_sidecar(tmp_path, old_note):
+    from winhlp.lib.user_state import UserState
+
     hlp = HelpFile(filepath=os.path.join(DATA, "SMARTTOP.HLP"))
     hlp.filepath = str(tmp_path / "manual.hlp")
     app = WinHlpApp(hlp, show_help_topics_on_start=False)
-    app.user_state.set_note(app.navigator.current.topic_offset, "saved note")
+    offset = app.navigator.current.topic_offset
+    app.user_state.set_note(offset, old_note)
     app.user_state.save()
     original = app.user_state.path.read_bytes()
     async with app.run_test() as pilot:
@@ -812,3 +816,14 @@ async def test_oversized_note_save_shows_diagnostic_and_preserves_sidecar(tmp_pa
         assert isinstance(app.screen, DiagnosticPopup)
         assert "exceeds 1 MB" in app.screen.message
         assert app.user_state.path.read_bytes() == original
+        assert app.user_state.notes.get(offset, "") == old_note
+        assert app.navigator.current.user_note == old_note
+        await pilot.press("escape")
+        await pilot.press("m")
+        loaded = UserState.for_help_file(hlp.filepath)
+        assert offset in loaded.bookmarks
+        assert loaded.notes.get(offset, "") == old_note
+        app._go_to_topic(app.document.topics[1])
+        app._note_edited(("save", "another note"))
+        loaded = UserState.for_help_file(hlp.filepath)
+        assert loaded.notes[app.navigator.current.topic_offset] == "another note"

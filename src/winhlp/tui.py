@@ -1495,8 +1495,10 @@ class WinHlpApp(App):
         topic = self.navigator.current
         if topic is None or topic.topic_offset is None:
             return
+        previous = self.user_state.bookmarks.copy()
         self.user_state.toggle_bookmark(topic)
-        self._save_user_state()
+        if not self._save_user_state():
+            self.user_state.bookmarks = previous
         self._update_subtitle()
 
     def action_edit_note(self) -> None:
@@ -1509,9 +1511,11 @@ class WinHlpApp(App):
         if result is None or topic is None or topic.topic_offset is None:
             return
         _action, text = result
+        previous = self.user_state.notes.copy()
         self.user_state.set_note(topic.topic_offset, text)
+        if not self._save_user_state():
+            self.user_state.notes = previous
         topic.user_note = self.user_state.notes.get(topic.topic_offset, "")
-        self._save_user_state()
         self._show_current()
 
     def action_show_options(self) -> None:
