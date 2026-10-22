@@ -455,6 +455,8 @@ class HelpDocument:
         original = target or ""
         if not target:
             return ResolvedTarget("unresolved", original, detail="This hotspot has no target.")
+        if target.startswith("external_popup:"):
+            return ResolvedTarget("external", target[len("external_popup:") :], open_as_popup=True, document=self)
         if target.startswith("macro:"):
             macro = target[len("macro:") :]
             return self._resolve_navigation_macro(macro, original)

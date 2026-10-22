@@ -744,3 +744,32 @@ async def test_new_cross_file_navigation_discards_old_local_forward_branch(tmp_p
         await pilot.pause()
         assert app.helpfile.filepath == str(tmp_path / "sibling.hlp")
         assert app.navigator.current.title == "How to use SmartTop"
+
+
+@pytest.mark.parametrize("command", [0xEA, 0xEB])
+@pytest.mark.parametrize("in_table", [False, True])
+def test_external_links_survive_font_changes_and_table_rendering(command, in_table):
+    import struct
+
+    source = HelpFile(filepath=os.path.join(DATA, "SMARTTOP.HLP"))
+    payload = struct.pack("<Bl", 4, 0x427) + b"sibling.hlp\0"
+    commands = bytes([command]) + struct.pack("<h", len(payload)) + payload + b"\x80\0\0\x89\xff"
+    text = b"\0First\0Second\0after\0"
+    spans, mappings = source.topic._parse_topic_content_interleaved(commands, text, len(text), len(text), 0)
+    assert spans[0].hyperlink_target == spans[1].hyperlink_target
+    assert spans[2].hyperlink_target is None
+    assert len(mappings) == 2
+    if in_table:
+        block = TopicTableBlock(
+            table=Table(rows=[TableRow(cells=[TableCell(text_spans=spans, raw_data={})], raw_data={})], raw_data={})
+        )
+    else:
+        block = TopicTextBlock(text_spans=spans, hotspot_mappings=mappings)
+    topic = ParsedTopic(content_blocks=[block], raw_data={})
+    view = TopicView(source.get_document(), topic)
+    view.refresh_topic()
+    assert len(view.targets) == 2
+    for target in view.targets:
+        assert target.kind == "external"
+        assert target.original == "context_hash:1063|file:sibling.hlp"
+        assert target.open_as_popup == (command == 0xEA)

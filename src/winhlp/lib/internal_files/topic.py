@@ -1386,25 +1386,17 @@ class TopicFile(InternalFile):
 
             if hotspot_active and current_external_jump:
                 is_popup = current_external_jump["is_popup"]
-                target_parts = [f"context_hash:{current_external_jump['topic_offset']}"]
-                if current_external_jump["external_file"]:
-                    target_parts.append(f"file:{current_external_jump['external_file']}")
-                if current_external_jump["window_name"]:
-                    target_parts.append(f"window:{current_external_jump['window_name']}")
-                if current_external_jump["window_number"] is not None:
-                    target_parts.append(f"window_number:{current_external_jump['window_number']}")
                 hotspot_mappings.append(
                     HotspotMapping(
                         text_span_index=span_index,
                         hotspot_type="external_popup" if is_popup else "external_jump",
-                        target="|".join(target_parts),
+                        target=fmt["hyperlink_target"].removeprefix("external_popup:"),
                         display_text=text,
                         start_position=hotspot_start_position,
                         end_position=total_text_position + len(text),
                         raw_data={"type": "external_jump", **current_external_jump},
                     )
                 )
-                current_external_jump = None
             elif hotspot_active and fmt["hyperlink"] and fmt["hyperlink_target"]:
                 target = fmt["hyperlink_target"]
                 hotspot_type = "jump"
@@ -1561,6 +1553,7 @@ class TopicFile(InternalFile):
                 p1 += max(0, picture_size)  # skip the picture union
             elif command == 0x89:  # end of hotspot
                 flush_span()
+                current_external_jump = None
                 fmt["hyperlink"] = False
                 fmt["hyperlink_target"] = None
                 fmt["embedded_image"] = None
@@ -1568,6 +1561,7 @@ class TopicFile(InternalFile):
                 p1 += 1
             elif command in (0xC8, 0xCC):  # macro hotspot
                 flush_span()
+                current_external_jump = None
                 if p1 + 3 <= n1:
                     macro_length = struct.unpack_from("<h", linkdata1, p1 + 1)[0]
                     macro = self._decode_text(linkdata1[p1 + 3 : p1 + 3 + max(0, macro_length)]).rstrip("\x00")
@@ -1580,6 +1574,7 @@ class TopicFile(InternalFile):
                     p1 = n1
             elif command in (0xE0, 0xE1, 0xE2, 0xE3, 0xE6, 0xE7):  # jumps / popups
                 flush_span()
+                current_external_jump = None
                 target = struct.unpack_from("<l", linkdata1, p1 + 1)[0] if p1 + 5 <= n1 else 0
                 is_popup = command in (0xE0, 0xE2, 0xE6)
                 kind = "popup" if is_popup else "topic"
@@ -1620,6 +1615,14 @@ class TopicFile(InternalFile):
                             q += 1
                         external_file = self._decode_text(linkdata1[start:q])
                 is_popup = command in (0xEA, 0xEE)
+                target_parts = [f"context_hash:{topic_offset}"]
+                if external_file:
+                    target_parts.append(f"file:{external_file}")
+                if window_name:
+                    target_parts.append(f"window:{window_name}")
+                if window_number is not None:
+                    target_parts.append(f"window_number:{window_number}")
+                fmt["hyperlink_target"] = ("external_popup:" if is_popup else "") + "|".join(target_parts)
                 fmt["hyperlink"] = True
                 hotspot_active = True
                 hotspot_start_position = total_text_position

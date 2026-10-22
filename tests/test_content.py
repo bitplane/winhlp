@@ -252,3 +252,18 @@ def test_table_rows_follow_command_stream_cells():
     cells = [cell.get_plain_text().strip() for cell in table.rows[0].cells]
     assert cells[0] == "Enter"
     assert cells[1].startswith("To specify")
+
+
+def test_parsed_table_links_keep_their_destinations():
+    hlp = HelpFile(filepath=os.path.join(DATA, "win95", "MSNINT.HLP"))
+    linked = [
+        span
+        for topic in hlp.get_topics()
+        for table in topic.tables
+        for row in table.rows
+        for cell in row.cells
+        for span in cell.text_spans
+        if span.is_hyperlink
+    ]
+    assert linked
+    assert all(span.hyperlink_target for span in linked)
