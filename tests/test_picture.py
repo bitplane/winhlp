@@ -12,7 +12,7 @@ def _cword(value):
 
 
 def _cdword(value):
-    return struct.pack("<H", value << 1)
+    return struct.pack("<H", value << 1) if value < 32768 else struct.pack("<I", (value << 1) | 1)
 
 
 def _lp_ddb(width, height, rows):
@@ -54,3 +54,31 @@ def test_runlen_zero_count_reads_next_byte_as_count():
 
     # 0x00 is an empty run; helpdeco treats the following byte as the next count.
     assert _shg_runlen(b"\x00\x03\xaa\x82\x01\x02") == b"\xaa\xaa\xaa\x01\x02"
+
+
+@pytest.mark.parametrize("width,height", [(20000, 20000), (1000, 1000)])
+def test_rejects_tiny_picture_claiming_large_pixel_buffer(width, height):
+    from winhlp.lib.internal_files.bitmap import BitmapFile
+
+    raw = _lp_ddb(width, height, [])
+    assert decode_pictures(raw) == []
+    assert BitmapFile(filename="|bm0", raw_data=raw).bitmaps == []
+
+
+def test_rejects_out_of_bounds_pixel_data():
+    raw = bytearray(_lp_ddb(10, 1, [b"\xff\xc0"]))
+    struct.pack_into("<L", raw, 28, 1000000)
+    assert decode_pictures(raw) == []
+
+
+def test_picture_decompression_limits_output(monkeypatch):
+    from winhlp.lib import picture
+    from winhlp.lib.compression import lz77_decompress
+
+    monkeypatch.setattr(picture, "MAX_PICTURE_BYTES", 8)
+    with pytest.raises(ValueError, match="size limit"):
+        picture._unpack(1, b"\x7fA")
+    with pytest.raises(ValueError, match="size limit"):
+        lz77_decompress(b"\x02A\x00\xf0", max_output=8)
+    with pytest.raises(ValueError, match="size limit"):
+        lz77_decompress(b"\x00AB", max_output=1)

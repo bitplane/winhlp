@@ -15,6 +15,9 @@ from typing import Optional, Tuple
 from .compression import lz77_decompress
 
 LP_MAGIC = (0x506C, 0x706C)  # "lP" (SHG) / "lp" (MRB)
+MAX_PICTURE_BYTES = 16 * 1024 * 1024
+MAX_PICTURE_PIXELS = 4 * 1024 * 1024
+MAX_MISSING_PIXEL_BYTES = 4096
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,8 @@ def _shg_runlen(data: bytes) -> bytes:
         i += 1
         if not c & 0x7F:
             continue  # empty run: the next byte is a new count (helpdec1.c DeRun)
+        if len(out) + (c & 0x7F) > MAX_PICTURE_BYTES:
+            raise ValueError("Run-length output exceeds picture size limit")
         if c & 0x80:
             count = c & 0x7F
             out += data[i : i + count]
@@ -73,12 +78,14 @@ def _shg_runlen(data: bytes) -> bytes:
 
 
 def _unpack(method: int, data: bytes) -> bytes:
+    if len(data) > MAX_PICTURE_BYTES:
+        raise ValueError("Picture data exceeds size limit")
     if method == 1:
         return _shg_runlen(data)
     if method == 2:
-        return lz77_decompress(data)
+        return lz77_decompress(data, max_output=MAX_PICTURE_BYTES)
     if method == 3:  # doc: "first use LZ77, then RunLen"
-        return _shg_runlen(lz77_decompress(data))
+        return _shg_runlen(lz77_decompress(data, max_output=MAX_PICTURE_BYTES))
     return data  # 0 = uncompressed
 
 
@@ -139,6 +146,23 @@ def _decode_one(raw: bytes, off: int) -> Optional[DecodedPicture]:
         p += 8
 
         n_colors = colors_used or (1 << bit_count if bit_count <= 8 else 0)
+        if (
+            width <= 0
+            or height <= 0
+            or width > 20000
+            or height > 20000
+            or width * height > MAX_PICTURE_PIXELS
+            or planes not in (0, 1)
+            or bit_count not in (1, 4, 8, 16, 24, 32)
+            or n_colors > (1 << bit_count if bit_count <= 8 else 256)
+            or packing not in (0, 1, 2, 3)
+        ):
+            return None
+        palette_size = n_colors * 4 if picture_type == 6 else 0
+        if off + comp_offset < p + palette_size or off + comp_offset + comp_size > len(raw):
+            return None
+        if hotspot_offset and (off + hotspot_offset + hotspot_size > len(raw)):
+            return None
         palette = b""
         if picture_type == 6 and n_colors:
             # Stored as COLORREF (0x00BBGGRR); BMP wants RGBQUAD (B,G,R,0) - swap R/B.
@@ -150,7 +174,9 @@ def _decode_one(raw: bytes, off: int) -> Optional[DecodedPicture]:
 
         comp = raw[off + comp_offset : off + comp_offset + comp_size]
         pixels = _unpack(packing, comp)
-        if width <= 0 or height <= 0 or width > 20000 or height > 20000:
+        alignment = 16 if picture_type == 5 else 32
+        expected = ((width * bit_count + alignment - 1) // alignment) * (alignment // 8) * height
+        if expected > MAX_PICTURE_BYTES or expected - len(pixels) > MAX_MISSING_PIXEL_BYTES:
             return None
         if picture_type == 5:
             palette, pixels = _ddb_to_dib(width, height, bit_count, n_colors, pixels)
@@ -213,7 +239,7 @@ def decode_pictures(raw: bytes) -> list[DecodedPicture]:
             continue
         try:
             picture = _decode_one(raw, off)
-        except (struct.error, IndexError):
+        except (struct.error, IndexError, ValueError):
             picture = None
         if picture is not None:
             pictures.append(picture)

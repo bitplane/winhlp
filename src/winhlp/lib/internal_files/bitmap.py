@@ -96,11 +96,10 @@ class BitmapFile(InternalFile):
             from ..picture import decode_pictures
 
             decoded = decode_pictures(self.raw_data)
-            if decoded:
-                self.bitmaps = []
-                for picture in decoded:
-                    self._parse_decoded_picture(picture)
-                return
+            self.bitmaps = []
+            for picture in decoded:
+                self._parse_decoded_picture(picture)
+            return
 
         self._parse_bitmap_data()
 

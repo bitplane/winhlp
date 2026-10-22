@@ -4,7 +4,7 @@ import struct
 from typing import List
 
 
-def lz77_decompress(data: bytes) -> bytes:
+def lz77_decompress(data: bytes, *, max_output: int | None = None) -> bytes:
     """
     Decompresses LZ77 compressed data from a HLP file.
 
@@ -47,6 +47,8 @@ def lz77_decompress(data: bytes) -> bytes:
 
             # Extract fields
             length = ((word >> 12) & 0x0F) + 3
+            if max_output is not None and len(output) + length > max_output:
+                raise ValueError("LZ77 output exceeds size limit")
             back_pos = pos - (word & 0x0FFF) - 1
 
             # Copy from circular buffer - direct slice when possible
@@ -71,6 +73,8 @@ def lz77_decompress(data: bytes) -> bytes:
             if offset >= data_len:
                 break
             char = data[offset]
+            if max_output is not None and len(output) >= max_output:
+                raise ValueError("LZ77 output exceeds size limit")
             offset += 1
             lz_buffer[pos & 0x0FFF] = char
             output.append(char)
