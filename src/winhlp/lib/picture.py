@@ -17,7 +17,6 @@ from .compression import lz77_decompress
 LP_MAGIC = (0x506C, 0x706C)  # "lP" (SHG) / "lp" (MRB)
 MAX_PICTURE_BYTES = 16 * 1024 * 1024
 MAX_PICTURE_PIXELS = 4 * 1024 * 1024
-MAX_MISSING_PIXEL_BYTES = 4096
 MAX_CONTAINER_BYTES = 64 * 1024 * 1024
 
 
@@ -177,7 +176,7 @@ def _decode_one(raw: bytes, off: int) -> Optional[DecodedPicture]:
         pixels = _unpack(packing, comp)
         alignment = 16 if picture_type == 5 else 32
         expected = ((width * bit_count + alignment - 1) // alignment) * (alignment // 8) * height
-        if expected > MAX_PICTURE_BYTES or expected - len(pixels) > MAX_MISSING_PIXEL_BYTES:
+        if expected > MAX_PICTURE_BYTES:
             return None
         if picture_type == 5:
             palette, pixels = _ddb_to_dib(width, height, bit_count, n_colors, pixels)

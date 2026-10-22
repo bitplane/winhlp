@@ -56,7 +56,7 @@ def test_runlen_zero_count_reads_next_byte_as_count():
     assert _shg_runlen(b"\x00\x03\xaa\x82\x01\x02") == b"\xaa\xaa\xaa\x01\x02"
 
 
-@pytest.mark.parametrize("width,height", [(20000, 20000), (1000, 1000)])
+@pytest.mark.parametrize("width,height", [(20000, 20000), (4096, 4096)])
 def test_rejects_tiny_picture_claiming_large_pixel_buffer(width, height):
     from winhlp.lib.internal_files.bitmap import BitmapFile
 
@@ -95,3 +95,17 @@ def test_container_limits_combined_picture_sizes_even_for_repeated_offsets(monke
     assert len(pictures) == 2
     assert pictures[0] is pictures[1]
     assert sum(len(item.data) for item in pictures) <= picture.MAX_CONTAINER_BYTES
+
+
+def test_real_short_dib_is_padded_within_allocation_limits():
+    from pathlib import Path
+
+    # bm25 from PARITY.HLP produces 13,148 fewer pixel bytes than its header
+    # advertises. Preserve the historic padding behavior for bounded images.
+    raw = (Path(__file__).parent / "data/pictures/parity-bm25.shg").read_bytes()
+    (picture,) = decode_pictures(raw)
+    assert (picture.width, picture.height, picture.bit_count) == (669, 342, 4)
+    with Image.open(io.BytesIO(picture.data)) as image:
+        image.load()
+        assert image.size == (669, 342)
+    assert picture.data.endswith(b"\x00" * 13148)
