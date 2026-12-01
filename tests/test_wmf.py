@@ -71,3 +71,33 @@ def test_bad_wmf_falls_back():
     data = b"invalid metafile"
     assert decode_image(data, "wmf", (20, 10)) is None
     assert _to_png(data, "wmf", (20, 10)) == (data, "wmf")
+
+
+def test_topic_local_metafiles_render_in_terminal_and_html():
+    from PIL import Image
+
+    # The synthetic HLP has no |bm files. Its 0x03 and 0x22 topic commands
+    # carry SHG pictures whose WMF draws a red square and embedded EMF a blue ellipse.
+    hlp = HelpFile(filepath=str(Path(__file__).parent / "data/pictures/topic-embedded-emf.hlp"))
+    (topic,) = hlp.get_topics()
+    assert [span.text for span in topic.text_spans] == ["Before", "", "Between", "", "After"]
+    resolved = topic.resolve_embedded_images(hlp)
+    assert len(resolved) == 2
+    assert resolved[0]["bitmap_name"] != resolved[1]["bitmap_name"]
+    view = TopicView(hlp.get_document())
+    exporter = HtmlExporter(hlp, images="embed")
+    markers = [span.embedded_image for span in topic.text_spans if span.embedded_image]
+    for marker, item, alignment in zip(markers, resolved, ("inline", "right"), strict=True):
+        resource = parse_embedded_resource(marker)
+        assert resource.alignment == alignment
+        _, _, _, extracted, raster = view._bitmap_resource(resource, 64)
+        assert extracted == ("wmf", item["bitmap_data"])
+        assert (raster.width, raster.height) == (64, 64)
+        assert raster.pixel(32, 32) == (0, 0, 255)
+        assert raster.pixel(5, 5) == (255, 255, 255)
+        tag = exporter._render_image(marker)
+        encoded = tag.split("data:image/png;base64,", 1)[1].split('"', 1)[0]
+        with Image.open(io.BytesIO(base64.b64decode(encoded))) as image:
+            assert image.size == (64, 64)
+            assert image.getpixel((32, 32)) == (0, 0, 255)
+            assert image.getpixel((5, 5)) == (255, 255, 255)

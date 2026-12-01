@@ -258,6 +258,8 @@ class HelpFile(BaseModel):
             self.cnttext = self._parse_cnttext()
         self.chartab_files = self._parse_chartab_files()
         self.bitmaps = self._parse_bitmaps()
+        if self.topic:
+            self.bitmaps.update(self.topic.embedded_bitmaps)
 
         # Load a sibling .ANN annotation sidecar, if one exists.
         self._load_annotations()

@@ -1,7 +1,9 @@
 """Parser for the |TOPIC internal file."""
 
 from .base import InternalFile
-from pydantic import BaseModel
+from .bitmap import BitmapFile
+from ..picture import LP_MAGIC
+from pydantic import BaseModel, Field
 from typing import List, Any, Literal, Optional, Tuple, Union
 import codecs
 import struct
@@ -674,21 +676,32 @@ class ParsedTopic(BaseModel):
         Returns:
             List of dictionaries with resolved image data
         """
+        from ..document import parse_embedded_resource
+
         resolved_images = []
         embedded_images = self.get_embedded_images()
 
         for img_info in embedded_images:
             try:
                 # Convert reference to bitmap file name
-                bitmap_ref = int(img_info["reference"])
-                bitmap_name = f"|bm{bitmap_ref}"
+                reference = img_info["reference"]
+                if reference.isdigit():  # Older two-part markers such as bmc:123.
+                    bitmap_name = f"|bm{reference}"
+                else:
+                    resource = parse_embedded_resource(img_info["span"].embedded_image)
+                    if resource is None or resource.kind != "bitmap":
+                        continue
+                    reference, bitmap_name = resource.reference, resource.resource_name
+                if bitmap_name not in hlp_file.bitmaps and reference.isdigit():
+                    bitmap_name = f"bm{reference}"
 
                 # Get bitmap data from HLP file
                 if bitmap_name in hlp_file.bitmaps:
                     bitmap_file = hlp_file.bitmaps[bitmap_name]
-                    bitmap_data = bitmap_file.extract_bitmap_as_bmp(0)
+                    extracted = bitmap_file.extract_image(0)
 
-                    if bitmap_data:
+                    if extracted:
+                        _, bitmap_data = extracted
                         resolved_images.append(
                             {
                                 "type": img_info["type"],
@@ -804,6 +817,7 @@ class TopicFile(InternalFile):
     formatting_commands: List[Any] = []
     parsed_topics: List[ParsedTopic] = []
     topic_offset: int = 0  # Track TOPICOFFSET for hyperlink resolution
+    embedded_bitmaps: dict[str, BitmapFile] = Field(default_factory=dict, exclude=True)
     remaining_linkdata1: bytes = b""  # LinkData1 remaining after ParagraphInfo parsing
 
     def __init__(self, system_file: Any = None, **data):
@@ -1534,11 +1548,19 @@ class TopicFile(InternalFile):
                 if x1 == 0x22:  # HC31: number of hotspots precedes the union
                     _num_hotspots, p1 = self.scan_word(linkdata1, p1)
                 marker = f"{'window' if x1 == 0x05 else 'bitmap'}:{alignment}"
-                if x1 in (0x03, 0x22) and p1 + 4 <= n1:
-                    picture_is_embedded = struct.unpack_from("<H", linkdata1, p1)[0]
+                if x1 in (0x03, 0x22) and 4 <= picture_size <= n1 - p1:
+                    picture_is_embedded, value = struct.unpack_from("<HH", linkdata1, p1)
                     if picture_is_embedded == 0:
-                        picture_number = struct.unpack_from("<H", linkdata1, p1 + 2)[0]
-                        marker += f":{picture_number}"
+                        marker += f":{value}"
+                    elif picture_is_embedded == 1 and value in LP_MAGIC:
+                        # The picture container starts immediately after the flag.
+                        name = f"|TOPIC-picture-{len(self.embedded_bitmaps)}"
+                        bitmap = BitmapFile(
+                            filename=name, raw_data=linkdata1[p1 + 2 : p1 + picture_size], encoding=encoding
+                        )
+                        if bitmap.bitmaps:
+                            self.embedded_bitmaps[name] = bitmap
+                            marker += f":{name}"
                 elif x1 == 0x05 and p1 + 6 < n1:
                     # Embedded window (ewc/ewl/ewr): union is 3 shorts then a
                     # STRINGZ "DLLName,WindowClass,Param" (helpdeco.c:3634). For

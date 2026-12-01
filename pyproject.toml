@@ -11,7 +11,7 @@ requires-python = ">=3.13"
 dependencies = [
     "pydantic",
     "textual>=0.84",
-    "pillow-wmf>=0.1.0",
+    "pillow-wmf>=0.3.1",
 ]
 
 [project.urls]
